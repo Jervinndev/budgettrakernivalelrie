@@ -1,18 +1,58 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { useEffect } from 'react';
+import { Stack } from 'expo-router';
+import { Alert, Appearance } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import {
+  getDarkModePreference,
+  subscribeToAppData,
+} from '@/lib/local-database';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+export default function RootLayout() {
+  useEffect(() => {
+    let active = true;
 
-SplashScreen.preventAutoHideAsync();
+    const applySavedTheme = async () => {
+      try {
+        const preference = await getDarkModePreference();
+        if (active) {
+          Appearance.setColorScheme(
+            preference === null ? 'auto' : preference ? 'dark' : 'light',
+          );
+        }
+      } catch (error) {
+        if (active) {
+          Alert.alert(
+            'Unable to load appearance settings',
+            error instanceof Error ? error.message : 'Please try again.',
+          );
+        }
+      }
+    };
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+    void applySavedTheme();
+    const unsubscribe = subscribeToAppData(() => {
+      void applySavedTheme();
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="about" />
+        <Stack.Screen name="faq" />
+        <Stack.Screen name="password-security" />
+        <Stack.Screen name="delete-account" />
+      </Stack>
+    </SafeAreaProvider>
   );
 }

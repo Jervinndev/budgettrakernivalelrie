@@ -1,56 +1,60 @@
-# Welcome to your Expo app 👋
+# Boss Jervs Expense Tracker
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An Expo and React Native expense-tracking app with a three-page onboarding flow, demo login, and tab-based dashboard.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run the app
 
 ```bash
-npm run reset-project
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Open it in Expo Go, a development build, or a simulator. For code checks:
 
-### Other setup steps
+```bash
+npx tsc --noEmit
+npx expo lint
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## App flow
 
-## Learn more
+On a fresh launch, `src/app/index.tsx` redirects to the onboarding flow:
 
-To learn more about developing your project with Expo, look at the following resources:
+1. **Get started** — `src/app/onboarding/start.tsx`, pink introduction with expense-tracking features.
+2. **Track spending** — `src/app/onboarding/two.tsx`, category spending preview.
+3. **Budget alerts** — `src/app/onboarding/three.tsx`, budget notification preview.
+4. **Register** — `src/app/auth/register.tsx`, account creation form.
+5. **Login** — `src/app/auth/login.tsx`; valid demo login opens the main tabs.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+The three onboarding pages are grouped under `src/app/onboarding/` and share UI from `src/components/onboarding-screen.tsx`. Register and login are grouped under `src/app/auth/` and share `src/components/auth-screen.tsx`.
 
-## Join the community
+## Demo login
 
-Join our community of developers creating universal apps.
+- **Email:** `demo@bossjervs.app`
+- **Password:** `BossJervs123!`
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+This is a local demo check only. Credentials are hardcoded in the client, and there is no authentication server or persisted account yet. Registration and social sign-in are not connected. Do not use this mock login to protect real user data.
+
+## Navigation and routes
+
+Expo Router uses the files under `src/app` as routes. `src/app/_layout.tsx` defines the root stack and `src/app/(tabs)/_layout.tsx` defines the bottom tab bar. The home screen's bell opens `src/app/notifications.tsx`; sample notifications can be marked read.
+
+| Route file | Purpose |
+| --- | --- |
+| `src/app/index.tsx` | Redirects to onboarding |
+| `src/app/onboarding/start.tsx` | First onboarding page |
+| `src/app/onboarding/two.tsx` | Second onboarding page |
+| `src/app/onboarding/three.tsx` | Third onboarding page |
+| `src/app/auth/register.tsx` | Registration screen |
+| `src/app/auth/login.tsx` | Demo login; success opens the tabs |
+| `src/app/notifications.tsx` | Notifications screen |
+| `src/app/(tabs)/dashboard.tsx` | Home dashboard |
+| `src/app/(tabs)/expenses.tsx` | Expenses |
+| `src/app/(tabs)/settings.tsx` | Settings |
+| `src/app/(tabs)/profile.tsx` | Profile |
+
+Reusable screen UI is kept in `src/components`, outside the route directory so it is not treated as a screen.
+
+## Splash screen
+
+The native splash logo and background are configured in `app.json` under the `expo-splash-screen` plugin. Splash configuration changes require a new native build. Expo Go may not show the configured splash screen exactly as a standalone app does.
