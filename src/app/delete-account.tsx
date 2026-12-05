@@ -6,11 +6,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PoppinsText as Text } from '@/components/poppins-text';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { deleteLocalAccount } from '@/lib/local-database';
 
@@ -193,6 +193,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     minHeight: 48,
     paddingHorizontal: 12,
+    fontFamily: 'Poppins_400Regular',
   },
   confirmRow: {
     alignItems: 'center',

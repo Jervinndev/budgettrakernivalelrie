@@ -9,18 +9,32 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PoppinsText as Text } from '@/components/poppins-text';
 import {
+  getAppearancePreferences,
   getCurrentUser,
   getDarkModePreference,
   logoutLocalAccount,
+  setAccentThemePreference,
+  setBackgroundThemePreference,
   setDarkModePreference,
+  setSurfaceThemePreference,
   type CurrentUser,
 } from '@/lib/local-database';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import {
+  accentThemes,
+  backgroundThemes,
+  defaultAppearancePreferences,
+  surfaceThemes,
+  type AccentTheme,
+  type AppearancePreferences,
+  type BackgroundTheme,
+  type SurfaceTheme,
+} from '@/lib/theme';
 
 type SettingsRowProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -66,18 +80,96 @@ function SettingsRow({
   );
 }
 
+function ThemeColorPicker<Id extends string>({
+  title,
+  description,
+  options,
+  selectedId,
+  onSelect,
+  last = false,
+}: {
+  title: string;
+  description: string;
+  options: readonly { id: Id; label: string; color: string }[];
+  selectedId: Id;
+  onSelect: (id: Id) => void;
+  last?: boolean;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <View
+      style={[
+        styles.themePicker,
+        !last && {
+          borderBottomColor: colors.border,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+        },
+      ]}
+    >
+      <Text style={[styles.themePickerTitle, { color: colors.text }]}>{title}</Text>
+      <Text style={[styles.themePickerDescription, { color: colors.secondaryText }]}>
+        {description}
+      </Text>
+      <View style={styles.themeOptions}>
+        {options.map((option) => {
+          const selected = selectedId === option.id;
+          return (
+            <Pressable
+              key={option.id}
+              accessibilityLabel={`${title}: ${option.label}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => onSelect(option.id)}
+              style={styles.themeOption}
+            >
+              <View
+                style={[
+                  styles.colorSwatch,
+                  {
+                    backgroundColor: option.color,
+                    borderColor: selected ? colors.accent : colors.border,
+                  },
+                  selected && styles.selectedSwatch,
+                ]}
+              >
+                {selected && (
+                  <Ionicons
+                    name="checkmark"
+                    size={16}
+                    color={option.id === 'white' ? '#17171c' : colors.text}
+                  />
+                )}
+              </View>
+              <Text style={[styles.themeOptionLabel, { color: colors.text }]}>
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 export default function SettingsScreen() {
   const { colors } = useAppTheme();
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [appearancePreferences, setAppearancePreferences] =
+    useState<AppearancePreferences>(defaultAppearancePreferences);
 
   useEffect(() => {
     let active = true;
-    Promise.all([getCurrentUser(), getDarkModePreference()])
-      .then(([user, preference]) => {
+    Promise.all([
+      getCurrentUser(),
+      getDarkModePreference(),
+      getAppearancePreferences(),
+    ])
+      .then(([user, preference, themePreferences]) => {
         if (active) {
           setCurrentUser(user);
           setIsDarkMode(preference ?? Appearance.getColorScheme() === 'dark');
+          setAppearancePreferences(themePreferences);
         }
       })
       .catch((error: unknown) => {
@@ -104,6 +196,48 @@ export default function SettingsScreen() {
       setIsDarkMode(previousValue);
       Alert.alert(
         'Unable to update appearance',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    }
+  };
+
+  const selectBackgroundTheme = async (value: BackgroundTheme) => {
+    const previousValue = appearancePreferences;
+    setAppearancePreferences({ ...previousValue, backgroundTheme: value });
+    try {
+      await setBackgroundThemePreference(value);
+    } catch (error) {
+      setAppearancePreferences(previousValue);
+      Alert.alert(
+        'Unable to update background color',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    }
+  };
+
+  const selectAccentTheme = async (value: AccentTheme) => {
+    const previousValue = appearancePreferences;
+    setAppearancePreferences({ ...previousValue, accentTheme: value });
+    try {
+      await setAccentThemePreference(value);
+    } catch (error) {
+      setAppearancePreferences(previousValue);
+      Alert.alert(
+        'Unable to update accent color',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    }
+  };
+
+  const selectSurfaceTheme = async (value: SurfaceTheme) => {
+    const previousValue = appearancePreferences;
+    setAppearancePreferences({ ...previousValue, surfaceTheme: value });
+    try {
+      await setSurfaceThemePreference(value);
+    } catch (error) {
+      setAppearancePreferences(previousValue);
+      Alert.alert(
+        'Unable to update card color',
         error instanceof Error ? error.message : 'Please try again.',
       );
     }
@@ -148,7 +282,7 @@ export default function SettingsScreen() {
           onPress={() => router.push('/profile')}
           style={[styles.profileCard, { backgroundColor: colors.surface }]}
         >
-          <View style={styles.avatar}>
+          <View style={[styles.avatar, { backgroundColor: colors.accent }]}>
             <Ionicons name="person" size={21} color="#fff" />
           </View>
           <View style={styles.profileInfo}>
@@ -162,7 +296,50 @@ export default function SettingsScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.secondaryText} />
         </Pressable>
 
-        <Text style={[styles.sectionTitle, { color: colors.text }]}>Other Settings</Text>
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Appearance</Text>
+        <View style={[styles.settingsCard, { backgroundColor: colors.surface }]}>
+          <ThemeColorPicker
+            title="Page background"
+            description="Choose a light background color for the app."
+            options={backgroundThemes}
+            selectedId={appearancePreferences.backgroundTheme}
+            onSelect={(value) => void selectBackgroundTheme(value)}
+          />
+          <ThemeColorPicker
+            title="Card and input color"
+            description="Choose the color used for cards and fields in light mode."
+            options={surfaceThemes}
+            selectedId={appearancePreferences.surfaceTheme}
+            onSelect={(value) => void selectSurfaceTheme(value)}
+          />
+          <ThemeColorPicker
+            title="Accent color"
+            description="Choose the color for buttons, highlights, and app accents."
+            options={accentThemes}
+            selectedId={appearancePreferences.accentTheme}
+            onSelect={(value) => void selectAccentTheme(value)}
+            last
+          />
+          <SettingsRow
+            icon="moon-outline"
+            label="Dark mode"
+            last
+            textColor={colors.text}
+            accessory={
+              <Switch
+                accessibilityLabel="Dark mode"
+                onValueChange={toggleDarkMode}
+                thumbColor="#ffffff"
+                trackColor={{ false: '#d8d8dd', true: colors.accent }}
+                value={isDarkMode}
+              />
+            }
+          />
+        </View>
+
+        <Text style={[styles.sectionTitle, styles.otherSettingsTitle, { color: colors.text }]}>
+          Other Settings
+        </Text>
         <View style={[styles.settingsCard, { backgroundColor: colors.surface }]}>
           <SettingsRow
             icon="person-outline"
@@ -175,21 +352,6 @@ export default function SettingsScreen() {
             label="Password Security"
             textColor={colors.text}
             onPress={() => router.push('/password-security')}
-          />
-          <SettingsRow
-            icon="moon-outline"
-            label="Dark mode"
-            last
-            textColor={colors.text}
-            accessory={
-              <Switch
-                accessibilityLabel="Dark mode"
-                onValueChange={toggleDarkMode}
-                thumbColor="#ffffff"
-                trackColor={{ false: '#d8d8dd', true: '#ed4d85' }}
-                value={isDarkMode}
-              />
-            }
           />
         </View>
 
@@ -276,7 +438,6 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ed4d85',
   },
   profileInfo: {
     flex: 1,
@@ -296,6 +457,47 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginBottom: 8,
     marginLeft: 2,
+  },
+  otherSettingsTitle: {
+    marginTop: 24,
+  },
+  themePicker: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 14,
+  },
+  themePickerTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  themePickerDescription: {
+    marginTop: 3,
+    fontSize: 11,
+  },
+  themeOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 12,
+    gap: 12,
+  },
+  themeOption: {
+    width: 65,
+    alignItems: 'center',
+    gap: 5,
+  },
+  colorSwatch: {
+    width: 34,
+    height: 34,
+    borderWidth: 1,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectedSwatch: {
+    borderWidth: 2,
+  },
+  themeOptionLabel: {
+    fontSize: 10,
   },
   settingsCard: {
     overflow: 'hidden',

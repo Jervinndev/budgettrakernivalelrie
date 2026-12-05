@@ -1,18 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
-import { BarChart, PieChart } from 'react-native-gifted-charts';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import {
   getCurrentUser,
@@ -22,15 +7,28 @@ import {
   type DashboardSummary,
   type StoredEntry,
 } from '@/lib/local-database';
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { BarChart, PieChart } from 'react-native-gifted-charts';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { PoppinsText as Text } from '@/components/poppins-text';
 
-const accent = '#ed4d85';
 const categoryAppearance: Record<
   string,
   { icon: keyof typeof Ionicons.glyphMap; color: string; background: string }
 > = {
   bills: { icon: 'receipt-outline', color: '#897bff', background: '#efedff' },
   food: { icon: 'fast-food-outline', color: '#ff8559', background: '#fff0e9' },
-  grocery: { icon: 'cart-outline', color: '#ed4d85', background: '#ffe8f2' },
   other: {
     icon: 'ellipsis-horizontal-circle-outline',
     color: '#897bff',
@@ -58,13 +56,21 @@ function formatEntryDate(value: string) {
   });
 }
 
-function getCategoryAppearance(entry: StoredEntry) {
+function getCategoryAppearance(entry: StoredEntry, accent: string) {
   const category = (entry.category ?? entry.label).toLowerCase();
+  if (category === 'grocery') {
+    return {
+      icon: 'cart-outline' as const,
+      color: accent,
+      background: `${accent}1a`,
+    };
+  }
   return categoryAppearance[category] ?? categoryAppearance.other;
 }
 
 export default function DashboardScreen() {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
+  const accent = colors.accent;
   const { width } = useWindowDimensions();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
@@ -114,15 +120,15 @@ export default function DashboardScreen() {
         : 'Hello! good evening';
   const ringData = summary
     ? [
-        {
-          value: Math.max(summary.budgetUsagePercent, 0.1),
-          color: accent,
-        },
-        {
-          value: Math.max(100 - summary.budgetUsagePercent, 0.1),
-          color: colors.border,
-        },
-      ]
+      {
+        value: Math.max(summary.budgetUsagePercent, 0.1),
+        color: accent,
+      },
+      {
+        value: Math.max(100 - summary.budgetUsagePercent, 0.1),
+        color: colors.border,
+      },
+    ]
     : [];
   const weekdayBars = summary?.weeklySpend ?? [];
   const weekdayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -190,20 +196,16 @@ export default function DashboardScreen() {
           </View>
         ) : summary ? (
           <>
-            <View style={styles.balanceCard}>
+            <View style={[styles.balanceCard, { backgroundColor: accent }]}>
               <View style={styles.balanceCopy}>
-                <Text style={styles.balanceLabel}>TOTAL BALANCE</Text>
+                <Text style={styles.balanceLabel}>AVAILABLE BALANCE</Text>
                 <Text style={styles.balanceAmount}>
-                  {formatCurrency(summary.monthlyBudget)}
+                  {formatCurrency(summary.remainingBudget)}
                 </Text>
                 <View style={styles.balanceDetails}>
-                  <Text style={styles.balanceDetailText}>Used: </Text>
+                  <Text style={styles.balanceDetailText}>Spent: </Text>
                   <Text style={styles.balanceDetailStrong}>
-                    {formatCurrency(summary.spentThisMonth)}
-                  </Text>
-                  <Text style={styles.balanceDetailText}> / Budget </Text>
-                  <Text style={styles.balanceRemaining}>
-                    {formatCurrency(summary.remainingBudget)}
+                    {formatCurrency(summary.spentThisPeriod)}
                   </Text>
                 </View>
               </View>
@@ -227,10 +229,7 @@ export default function DashboardScreen() {
                     {formatCurrency(summary.spentToday)}
                   </Text>
                   <Text style={[styles.weeklyProgressLabel, mutedTextStyle]}>
-                    Weekly
-                  </Text>
-                  <Text style={[styles.weeklyProgressLabel, mutedTextStyle]}>
-                    Progress
+                    Budget progress
                   </Text>
                 </View>
                 <View style={styles.progressRing}>
@@ -243,7 +242,7 @@ export default function DashboardScreen() {
                     radius={32}
                     centerLabelComponent={() => (
                       <Text style={[styles.progressPercent, { color: colors.text }]}>
-                        {summary.monthlyBudget > 0
+                        {summary.budgetAmount > 0
                           ? `${summary.budgetUsagePercent}%`
                           : '--'}
                       </Text>
@@ -273,12 +272,13 @@ export default function DashboardScreen() {
                     spacing={Math.max(
                       4,
                       (weeklyChartWidth - weekdayBars.length * 9 - 10) /
-                        Math.max(weekdayBars.length - 1, 1),
+                      Math.max(weekdayBars.length - 1, 1),
                     )}
                     xAxisColor={colors.border}
                     xAxisLabelTextStyle={{
                       color: colors.secondaryText,
                       fontSize: 9,
+                      fontFamily: 'Poppins_400Regular',
                     }}
                     yAxisColor={colors.border}
                     width={weeklyChartWidth}
@@ -395,7 +395,7 @@ export default function DashboardScreen() {
             <View style={[cardStyle, styles.expensesCard]}>
               {summary.recentExpenses.length ? (
                 summary.recentExpenses.map((entry, index) => {
-                  const appearance = getCategoryAppearance(entry);
+                  const appearance = getCategoryAppearance(entry, accent);
                   return (
                     <View
                       key={entry.id}
@@ -410,7 +410,11 @@ export default function DashboardScreen() {
                       <View
                         style={[
                           styles.expenseIcon,
-                          { backgroundColor: appearance.background },
+                          {
+                            backgroundColor: isDark
+                              ? `${appearance.color}1a`
+                              : appearance.background,
+                          },
                         ]}
                       >
                         <Ionicons
@@ -466,7 +470,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 12,
     paddingTop: 12,
-    paddingBottom: 92,
+    paddingBottom: 80,
   },
   header: {
     alignItems: 'center',
@@ -539,9 +543,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   balanceCard: {
-    backgroundColor: '#ed4d85',
     borderRadius: 9,
-    height: 124,
+    height: 150,
     justifyContent: 'center',
     marginBottom: 10,
     overflow: 'hidden',
@@ -555,11 +558,11 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 9,
     fontWeight: '500',
-    marginBottom: 4,
+    marginBottom: 1,
   },
   balanceAmount: {
     color: '#ffffff',
-    fontSize: 27,
+    fontSize: 30,
     fontWeight: '900',
   },
   balanceDetails: {
@@ -570,21 +573,17 @@ const styles = StyleSheet.create({
   balanceDetailText: {
     color: '#ffffff',
     fontSize: 10,
-    
+    marginTop: 30,
   },
   balanceDetailStrong: {
     color: '#ffffff',
     fontSize: 10,
     fontWeight: '700',
-  },
-  balanceRemaining: {
-    color: '#ffffff',
-    fontSize: 10,
-    fontWeight: '800',
+    marginTop: 30,
   },
   balanceImage: {
     bottom: -8,
-    height: 120,
+    height: 160,
     position: 'absolute',
     right: 4,
     width: 120,
@@ -611,20 +610,21 @@ const styles = StyleSheet.create({
   dailyLabelRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 3,
+    gap: 6,
   },
   dailyLabel: {
     fontSize: 8,
     fontWeight: '700',
   },
   dailyAmount: {
-    fontSize: 12,
+    fontSize: 15,
     fontWeight: '800',
     marginTop: 7,
   },
   weeklyProgressLabel: {
     fontSize: 8,
     lineHeight: 10,
+    marginTop: 9,
   },
   progressRing: {
     alignItems: 'center',
@@ -704,7 +704,7 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   contributionAmount: {
-    fontSize: 17,
+    fontSize: 22,
     fontWeight: '900',
     marginTop: 2,
   },
@@ -747,7 +747,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   expenseName: {
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   expenseDate: {

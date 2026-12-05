@@ -1,11 +1,22 @@
 import * as bcrypt from 'bcryptjs';
 import * as Crypto from 'expo-crypto';
 import * as SQLite from 'expo-sqlite';
+import {
+  accentThemes,
+  backgroundThemes,
+  defaultAppearancePreferences,
+  surfaceThemes,
+  type AccentTheme,
+  type AppearancePreferences,
+  type BackgroundTheme,
+  type SurfaceTheme,
+} from '@/lib/theme';
 
 bcrypt.setRandomFallback((length) => Array.from(Crypto.getRandomBytes(length)));
 
 export type EntryKind = 'expense' | 'budget' | 'contribution';
 export type EntryFilter = EntryKind | 'all';
+export type BudgetPeriod = 'weekly' | 'biweekly' | 'monthly';
 export type StoredEntry = {
   id: number;
   kind: EntryKind;
@@ -13,12 +24,14 @@ export type StoredEntry = {
   label: string;
   category: string | null;
   createdAt: string;
+  budgetPeriod: BudgetPeriod;
 };
 export type NewEntry = {
   kind: EntryKind;
   amount: number;
   label: string;
   category?: string;
+  budgetPeriod?: BudgetPeriod;
 };
 export type CurrentUser = {
   id: number;
@@ -26,8 +39,9 @@ export type CurrentUser = {
   email: string;
 };
 export type DashboardSummary = {
-  monthlyBudget: number;
-  spentThisMonth: number;
+  budgetAmount: number;
+  budgetPeriod: BudgetPeriod;
+  spentThisPeriod: number;
   remainingBudget: number;
   spentToday: number;
   spentThisWeek: number;
@@ -63,6 +77,53 @@ function getLocalDateKey(date: Date) {
 
 function getLocalMonthKey(date: Date) {
   return getLocalDateKey(date).slice(0, 7);
+}
+
+function getBudgetPeriodRange(period: BudgetPeriod, date: Date) {
+  let start: Date;
+  let end: Date;
+
+  if (period === 'monthly') {
+    start = new Date(date.getFullYear(), date.getMonth(), 1);
+    end = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+  } else {
+    const dateOrdinal = Math.floor(
+      Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000,
+    );
+    const weekOffset = period === 'weekly'
+      ? (date.getDay() + 6) % 7
+      : ((dateOrdinal - Math.floor(Date.UTC(1970, 0, 5) / 86_400_000)) % 14 + 14) % 14;
+    start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - weekOffset);
+    end = new Date(start);
+    end.setDate(start.getDate() + (period === 'weekly' ? 6 : 13));
+  }
+
+  return {
+    start: getLocalDateKey(start),
+    end: getLocalDateKey(end),
+  };
+}
+
+function getBudgetPeriodLabel(period: BudgetPeriod) {
+  if (period === 'biweekly') return 'bi-weekly';
+  return period;
+}
+
+async function getBudgetAllocationTotal(
+  database: SQLite.SQLiteDatabase,
+  userId: number,
+  period: BudgetPeriod,
+  periodStart: string,
+) {
+  const allocation = await database.getFirstAsync<{ amount: number | null }>(
+    `SELECT SUM(amount) AS amount FROM entries
+     WHERE user_id = ? AND kind = 'budget' AND budget_period = ?
+       AND budget_period_start = ?`,
+    userId,
+    period,
+    periodStart,
+  );
+  return allocation?.amount ?? 0;
 }
 
 function formatCurrency(amount: number) {
@@ -101,11 +162,19 @@ async function getDatabase() {
           amount REAL NOT NULL CHECK (amount > 0),
           label TEXT NOT NULL,
           category TEXT,
+          budget_period TEXT NOT NULL DEFAULT 'monthly',
+          budget_period_start TEXT,
           created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS app_preferences (
           user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
           dark_mode INTEGER NOT NULL CHECK (dark_mode IN (0, 1))
+        );
+        CREATE TABLE IF NOT EXISTS background_preferences (
+          user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          background_theme TEXT NOT NULL DEFAULT 'default',
+          accent_theme TEXT NOT NULL DEFAULT 'pink',
+          surface_theme TEXT NOT NULL DEFAULT 'white'
         );
         CREATE TABLE IF NOT EXISTS notifications (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -120,6 +189,55 @@ async function getDatabase() {
         CREATE INDEX IF NOT EXISTS notifications_user_created_idx
           ON notifications(user_id, created_at DESC);
       `);
+      const entryColumns = await database.getAllAsync<{ name: string }>(
+        'PRAGMA table_info(entries)',
+      );
+      if (!entryColumns.some(({ name }) => name === 'budget_period')) {
+        await database.execAsync(
+          "ALTER TABLE entries ADD COLUMN budget_period TEXT NOT NULL DEFAULT 'monthly'",
+        );
+      }
+      if (!entryColumns.some(({ name }) => name === 'budget_period_start')) {
+        await database.execAsync(
+          'ALTER TABLE entries ADD COLUMN budget_period_start TEXT',
+        );
+      }
+      const legacyBudgets = await database.getAllAsync<{
+        id: number;
+        budgetPeriod: BudgetPeriod;
+        budgetDate: string | null;
+      }>(
+        `SELECT id, budget_period AS budgetPeriod,
+                date(created_at, 'localtime') AS budgetDate
+         FROM entries
+         WHERE kind = 'budget' AND budget_period_start IS NULL`,
+      );
+      for (const budget of legacyBudgets) {
+        if (!budget.budgetDate) {
+          throw new Error('Unable to migrate an existing budget entry date.');
+        }
+        const [year, month, day] = budget.budgetDate.split('-').map(Number);
+        const addedDate = new Date(year, month - 1, day);
+        await database.runAsync(
+          `UPDATE entries SET budget_period_start = ?
+           WHERE id = ?`,
+          getBudgetPeriodRange(budget.budgetPeriod, addedDate).start,
+          budget.id,
+        );
+      }
+      const appearanceColumns = await database.getAllAsync<{ name: string }>(
+        'PRAGMA table_info(background_preferences)',
+      );
+      if (!appearanceColumns.some(({ name }) => name === 'accent_theme')) {
+        await database.execAsync(
+          "ALTER TABLE background_preferences ADD COLUMN accent_theme TEXT NOT NULL DEFAULT 'pink'",
+        );
+      }
+      if (!appearanceColumns.some(({ name }) => name === 'surface_theme')) {
+        await database.execAsync(
+          "ALTER TABLE background_preferences ADD COLUMN surface_theme TEXT NOT NULL DEFAULT 'white'",
+        );
+      }
       return database;
     });
 
@@ -219,25 +337,21 @@ export async function createEntry(entry: NewEntry) {
 
   const now = new Date();
   const createdAt = now.toISOString();
-  const monthKey = getLocalMonthKey(now);
+  const budgetPeriod = entry.budgetPeriod ?? 'monthly';
+  const budgetPeriodRange = getBudgetPeriodRange(budgetPeriod, now);
 
   await database.withTransactionAsync(async () => {
-    if (entry.kind === 'budget') {
-      await database.runAsync(
-        'DELETE FROM entries WHERE user_id = ? AND kind = ?',
-        session.user_id,
-        'budget',
-      );
-    }
-
     await database.runAsync(
-      `INSERT INTO entries (user_id, kind, amount, label, category, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO entries (
+         user_id, kind, amount, label, category, budget_period, budget_period_start, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       session.user_id,
       entry.kind,
       entry.amount,
       entry.label.trim(),
       entry.category?.trim() || null,
+      budgetPeriod,
+      entry.kind === 'budget' ? budgetPeriodRange.start : null,
       createdAt,
     );
 
@@ -250,19 +364,28 @@ export async function createEntry(entry: NewEntry) {
         createdAt,
       );
     } else if (entry.kind === 'budget') {
+      const periodStart = budgetPeriodRange.start;
+      const allocationTotal = await getBudgetAllocationTotal(
+        database,
+        session.user_id,
+        budgetPeriod,
+        periodStart,
+      );
       await database.runAsync(
         `INSERT INTO notifications (user_id, type, title, message, period_key, created_at)
-         VALUES (?, 'budget-changed', 'Monthly budget updated', ?, ?, ?)`,
+         VALUES (?, 'budget-changed', 'Budget updated', ?, ?, ?)`,
         session.user_id,
-        `Your monthly budget is now ${formatCurrency(entry.amount)}.`,
-        monthKey,
+        `Added ${formatCurrency(entry.amount)} to your ${getBudgetPeriodLabel(budgetPeriod)} balance. You now have ${formatCurrency(allocationTotal)} for this period.`,
+        `${budgetPeriod}:${periodStart}`,
         createdAt,
       );
     }
 
     if (entry.kind === 'expense' || entry.kind === 'budget') {
-      const budget = await database.getFirstAsync<{ amount: number }>(
-        `SELECT amount FROM entries
+      const budget = await database.getFirstAsync<{
+        budgetPeriod: BudgetPeriod;
+      }>(
+        `SELECT budget_period AS budgetPeriod FROM entries
          WHERE user_id = ? AND kind = 'budget'
          ORDER BY created_at DESC, id DESC
          LIMIT 1`,
@@ -270,52 +393,63 @@ export async function createEntry(entry: NewEntry) {
       );
 
       if (budget) {
-        const total = await database.getFirstAsync<{ amount: number | null }>(
-          `SELECT SUM(amount) AS amount FROM entries
-           WHERE user_id = ? AND kind = 'expense'
-             AND strftime('%Y-%m', created_at, 'localtime') = ?`,
+        const periodRange = getBudgetPeriodRange(budget.budgetPeriod, now);
+        const allocationTotal = await getBudgetAllocationTotal(
+          database,
           session.user_id,
-          monthKey,
+          budget.budgetPeriod,
+          periodRange.start,
         );
-        const spent = total?.amount ?? 0;
-        const alerts = [
-          {
-            threshold: 0.8,
-            type: 'budget-80',
-            title: 'Budget almost used',
-            message: `You've used 80% of your monthly budget (${formatCurrency(spent)} of ${formatCurrency(budget.amount)}).`,
-          },
-          {
-            threshold: 1,
-            type: 'budget-exceeded',
-            title: 'Monthly budget reached',
-            message: `You've spent ${formatCurrency(spent)} against your ${formatCurrency(budget.amount)} monthly budget.`,
-          },
-        ];
-
-        for (const alert of alerts) {
-          if (spent < budget.amount * alert.threshold) {
-            continue;
-          }
-          const existingAlert = await database.getFirstAsync<{ id: number }>(
-            `SELECT id FROM notifications
-             WHERE user_id = ? AND type = ? AND period_key = ?
-             LIMIT 1`,
+        if (allocationTotal > 0) {
+          const total = await database.getFirstAsync<{ amount: number | null }>(
+            `SELECT SUM(amount) AS amount FROM entries
+             WHERE user_id = ? AND kind = 'expense'
+               AND date(created_at, 'localtime') BETWEEN ? AND ?`,
             session.user_id,
-            alert.type,
-            monthKey,
+            periodRange.start,
+            periodRange.end,
           );
-          if (!existingAlert) {
-            await database.runAsync(
-              `INSERT INTO notifications (user_id, type, title, message, period_key, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)`,
+          const spent = total?.amount ?? 0;
+          const periodKey = `${budget.budgetPeriod}:${periodRange.start}`;
+          const alerts = [
+            {
+              threshold: 0.8,
+              type: 'budget-80',
+              title: 'Budget almost used',
+              message: `You've used 80% of your ${getBudgetPeriodLabel(budget.budgetPeriod)} budget (${formatCurrency(spent)} of ${formatCurrency(allocationTotal)}).`,
+            },
+            {
+              threshold: 1,
+              type: 'budget-exceeded',
+              title: 'Budget reached',
+              message: `You've spent ${formatCurrency(spent)} against your ${formatCurrency(allocationTotal)} ${getBudgetPeriodLabel(budget.budgetPeriod)} budget.`,
+            },
+          ];
+
+          for (const alert of alerts) {
+            if (spent < allocationTotal * alert.threshold) {
+              continue;
+            }
+            const existingAlert = await database.getFirstAsync<{ id: number }>(
+              `SELECT id FROM notifications
+               WHERE user_id = ? AND type = ? AND period_key = ?
+               LIMIT 1`,
               session.user_id,
               alert.type,
-              alert.title,
-              alert.message,
-              monthKey,
-              createdAt,
+              periodKey,
             );
+            if (!existingAlert) {
+              await database.runAsync(
+                `INSERT INTO notifications (user_id, type, title, message, period_key, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?)`,
+                session.user_id,
+                alert.type,
+                alert.title,
+                alert.message,
+                periodKey,
+                createdAt,
+              );
+            }
           }
         }
       }
@@ -334,7 +468,8 @@ export async function getEntries(filter: EntryFilter): Promise<StoredEntry[]> {
   }
 
   const selectEntries = `
-    SELECT id, kind, amount, label, category, created_at AS createdAt
+    SELECT id, kind, amount, label, category, budget_period AS budgetPeriod,
+           created_at AS createdAt
     FROM entries
     WHERE user_id = ?
   `;
@@ -348,6 +483,57 @@ export async function getEntries(filter: EntryFilter): Promise<StoredEntry[]> {
     `${selectEntries} AND kind = ? ORDER BY created_at DESC, id DESC`,
     session.user_id,
     filter,
+  );
+}
+
+export async function getCurrentBudgetPeriod(): Promise<BudgetPeriod> {
+  const database = await getDatabase();
+  const session = await database.getFirstAsync<{ user_id: number }>(
+    'SELECT user_id FROM auth_session WHERE singleton = 1',
+  );
+  if (!session) {
+    throw new Error('Please log in before adding a budget.');
+  }
+
+  const budget = await database.getFirstAsync<{ budgetPeriod: BudgetPeriod }>(
+    `SELECT budget_period AS budgetPeriod FROM entries
+     WHERE user_id = ? AND kind = 'budget'
+     ORDER BY created_at DESC, id DESC
+     LIMIT 1`,
+    session.user_id,
+  );
+  return budget?.budgetPeriod ?? 'monthly';
+}
+
+export async function getExpensesOnDate(dateKey: string): Promise<StoredEntry[]> {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const selectedDate = new Date(year, month - 1, day);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)
+    || selectedDate.getFullYear() !== year
+    || selectedDate.getMonth() !== month - 1
+    || selectedDate.getDate() !== day
+  ) {
+    throw new Error('Please choose a valid expense date.');
+  }
+
+  const database = await getDatabase();
+  const session = await database.getFirstAsync<{ user_id: number }>(
+    'SELECT user_id FROM auth_session WHERE singleton = 1',
+  );
+  if (!session) {
+    return [];
+  }
+
+  return database.getAllAsync<EntryRow>(
+    `SELECT id, kind, amount, label, category, budget_period AS budgetPeriod,
+            created_at AS createdAt
+     FROM entries
+     WHERE user_id = ? AND kind = 'expense'
+       AND date(created_at, 'localtime') = ?
+     ORDER BY created_at DESC, id DESC`,
+    session.user_id,
+    dateKey,
   );
 }
 
@@ -381,26 +567,18 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
 
   const [
     budget,
-    monthlySpend,
     dailySpend,
     weeklySpendRows,
     recentExpenses,
     recentContributions,
     unread,
   ] = await Promise.all([
-    database.getFirstAsync<{ amount: number }>(
-      `SELECT amount FROM entries
+    database.getFirstAsync<{ budgetPeriod: BudgetPeriod }>(
+      `SELECT budget_period AS budgetPeriod FROM entries
        WHERE user_id = ? AND kind = 'budget'
        ORDER BY created_at DESC, id DESC
        LIMIT 1`,
       session.user_id,
-    ),
-    database.getFirstAsync<{ amount: number | null }>(
-      `SELECT SUM(amount) AS amount FROM entries
-       WHERE user_id = ? AND kind = 'expense'
-         AND strftime('%Y-%m', created_at, 'localtime') = ?`,
-      session.user_id,
-      monthKey,
     ),
     database.getFirstAsync<{ amount: number | null }>(
       `SELECT SUM(amount) AS amount FROM entries
@@ -420,7 +598,8 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
       weekKeys[6],
     ),
     database.getAllAsync<EntryRow>(
-      `SELECT id, kind, amount, label, category, created_at AS createdAt
+      `SELECT id, kind, amount, label, category, budget_period AS budgetPeriod,
+              created_at AS createdAt
        FROM entries
        WHERE user_id = ? AND kind = 'expense'
          AND strftime('%Y-%m', created_at, 'localtime') = ?
@@ -430,7 +609,8 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
       monthKey,
     ),
     database.getAllAsync<EntryRow>(
-      `SELECT id, kind, amount, label, category, created_at AS createdAt
+      `SELECT id, kind, amount, label, category, budget_period AS budgetPeriod,
+              created_at AS createdAt
        FROM entries
        WHERE user_id = ? AND kind = 'contribution'
        ORDER BY created_at DESC, id DESC
@@ -443,8 +623,26 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
     ),
   ]);
 
-  const spentThisMonth = monthlySpend?.amount ?? 0;
-  const monthlyBudget = budget?.amount ?? 0;
+  const budgetPeriod = budget?.budgetPeriod ?? 'monthly';
+  const budgetRange = getBudgetPeriodRange(budgetPeriod, now);
+  const budgetAmount = budget
+    ? await getBudgetAllocationTotal(
+      database,
+      session.user_id,
+      budgetPeriod,
+      budgetRange.start,
+    )
+    : 0;
+  const spentThisPeriod = (
+    await database.getFirstAsync<{ amount: number | null }>(
+      `SELECT SUM(amount) AS amount FROM entries
+       WHERE user_id = ? AND kind = 'expense'
+         AND date(created_at, 'localtime') BETWEEN ? AND ?`,
+      session.user_id,
+      budgetRange.start,
+      budgetRange.end,
+    )
+  )?.amount ?? 0;
   const weeklySpendByDate = new Map(
     weeklySpendRows.map(({ date, amount }) => [date, amount]),
   );
@@ -460,14 +658,15 @@ export async function getDashboardSummary(): Promise<DashboardSummary> {
   });
 
   return {
-    monthlyBudget,
-    spentThisMonth,
-    remainingBudget: Math.max(0, monthlyBudget - spentThisMonth),
+    budgetAmount,
+    budgetPeriod,
+    spentThisPeriod,
+    remainingBudget: Math.max(0, budgetAmount - spentThisPeriod),
     spentToday: dailySpend?.amount ?? 0,
     spentThisWeek: weeklySpend.reduce((total, item) => total + item.amount, 0),
     budgetUsagePercent:
-      monthlyBudget > 0
-        ? Math.min(100, Math.round((spentThisMonth / monthlyBudget) * 100))
+      budgetAmount > 0
+        ? Math.min(100, Math.round((spentThisPeriod / budgetAmount) * 100))
         : 0,
     weeklySpend,
     recentExpenses,
@@ -563,6 +762,74 @@ export async function setDarkModePreference(isDark: boolean) {
     isDark ? 1 : 0,
   );
   notifyAppDataChanged();
+}
+
+export async function getAppearancePreferences(): Promise<AppearancePreferences> {
+  const database = await getDatabase();
+  const session = await database.getFirstAsync<{ user_id: number }>(
+    'SELECT user_id FROM auth_session WHERE singleton = 1',
+  );
+  if (!session) {
+    return { ...defaultAppearancePreferences };
+  }
+
+  const preference = await database.getFirstAsync<{
+    background_theme: string;
+    accent_theme: string;
+    surface_theme: string;
+  }>(
+    `SELECT background_theme, accent_theme, surface_theme
+     FROM background_preferences WHERE user_id = ?`,
+    session.user_id,
+  );
+  return {
+    backgroundTheme: backgroundThemes.find(
+      ({ id }) => id === preference?.background_theme,
+    )?.id ?? defaultAppearancePreferences.backgroundTheme,
+    accentTheme: accentThemes.find(
+      ({ id }) => id === preference?.accent_theme,
+    )?.id ?? defaultAppearancePreferences.accentTheme,
+    surfaceTheme: surfaceThemes.find(
+      ({ id }) => id === preference?.surface_theme,
+    )?.id ?? defaultAppearancePreferences.surfaceTheme,
+  };
+}
+
+async function saveAppearancePreference(
+  column: 'background_theme' | 'accent_theme' | 'surface_theme',
+  value: string,
+  options: readonly { id: string }[],
+) {
+  if (!options.some(({ id }) => id === value)) {
+    throw new Error('Please choose a valid appearance color.');
+  }
+  const database = await getDatabase();
+  const session = await database.getFirstAsync<{ user_id: number }>(
+    'SELECT user_id FROM auth_session WHERE singleton = 1',
+  );
+  if (!session) {
+    throw new Error('Please log in before changing appearance settings.');
+  }
+
+  await database.runAsync(
+    `INSERT INTO background_preferences (user_id, ${column}) VALUES (?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET ${column} = excluded.${column}`,
+    session.user_id,
+    value,
+  );
+  notifyAppDataChanged();
+}
+
+export async function setBackgroundThemePreference(theme: BackgroundTheme) {
+  await saveAppearancePreference('background_theme', theme, backgroundThemes);
+}
+
+export async function setAccentThemePreference(theme: AccentTheme) {
+  await saveAppearancePreference('accent_theme', theme, accentThemes);
+}
+
+export async function setSurfaceThemePreference(theme: SurfaceTheme) {
+  await saveAppearancePreference('surface_theme', theme, surfaceThemes);
 }
 
 export async function changeLocalPassword(

@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useAppTheme } from '@/hooks/use-app-theme';
+import { PoppinsText as Text } from '@/components/poppins-text';
 
 type OnboardingScreenProps = {
   page: 1 | 2 | 3;
@@ -33,11 +35,15 @@ const benefits = [
 ];
 
 export function OnboardingScreen({ page, onNext, onBack }: OnboardingScreenProps) {
+  const { colors } = useAppTheme();
   const content = pageContent[page];
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <View style={styles.container}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.accent }]}
+      edges={['top', 'bottom']}
+    >
+      <View style={[styles.container, { backgroundColor: colors.accent }]}>
         <View style={styles.topBar}>
           {onBack ? (
             <Pressable
@@ -73,11 +79,12 @@ export function OnboardingScreen({ page, onNext, onBack }: OnboardingScreenProps
                   key={benefit.label}
                   style={[
                     styles.benefitPill,
+                    { backgroundColor: colors.surface },
                     index % 2 === 0 ? styles.pillRight : styles.pillLeft,
                   ]}
                 >
-                  <View style={styles.benefitIcon}>
-                    <Ionicons name={benefit.icon} size={22} color="#ed4d85" />
+                  <View style={[styles.benefitIcon, { backgroundColor: colors.accentSoft }]}>
+                    <Ionicons name={benefit.icon} size={22} color={colors.accent} />
                   </View>
                   <View style={styles.benefitText}>
                     <Text style={styles.benefitLabel}>{benefit.label}</Text>
@@ -89,7 +96,7 @@ export function OnboardingScreen({ page, onNext, onBack }: OnboardingScreenProps
           )}
 
           {page === 2 && (
-            <View style={styles.previewCard}>
+            <View style={[styles.previewCard, { backgroundColor: colors.surface }]}>
               <View style={styles.previewHeader}>
                 <View>
                   <Text style={styles.previewLabel}>THIS MONTH</Text>
@@ -102,7 +109,7 @@ export function OnboardingScreen({ page, onNext, onBack }: OnboardingScreenProps
               {[
                 { label: 'Food', amount: '₱1,800', icon: 'restaurant-outline' as const, width: '72%', color: '#ff946f' },
                 { label: 'Transport', amount: '₱1,200', icon: 'car-outline' as const, width: '52%', color: '#8379ff' },
-                { label: 'Shopping', amount: '₱900', icon: 'bag-outline' as const, width: '40%', color: '#ed4d85' },
+                { label: 'Shopping', amount: '₱900', icon: 'bag-outline' as const, width: '40%', color: colors.accent },
               ].map((item) => (
                 <View key={item.label} style={styles.categoryPreview}>
                   <View style={styles.categoryPreviewTop}>
@@ -121,16 +128,16 @@ export function OnboardingScreen({ page, onNext, onBack }: OnboardingScreenProps
           )}
 
           {page === 3 && (
-            <View style={styles.alertCard}>
-              <View style={styles.alertIcon}>
-                <Ionicons name="notifications" size={25} color="#ed4d85" />
+            <View style={[styles.alertCard, { backgroundColor: colors.surface }]}>
+              <View style={[styles.alertIcon, { backgroundColor: colors.accentSoft }]}>
+                <Ionicons name="notifications" size={25} color={colors.accent} />
               </View>
               <View style={styles.alertCopy}>
                 <Text style={styles.alertTitle}>Budget alert</Text>
                 <Text style={styles.alertMessage}>You have used 80% of your food budget.</Text>
               </View>
-              <View style={styles.alertAmount}>
-                <Text style={styles.alertAmountText}>80%</Text>
+              <View style={[styles.alertAmount, { backgroundColor: colors.accentSoft }]}>
+                <Text style={[styles.alertAmountText, { color: colors.accent }]}>80%</Text>
               </View>
             </View>
           )}
@@ -145,7 +152,11 @@ export function OnboardingScreen({ page, onNext, onBack }: OnboardingScreenProps
           <Pressable
             accessibilityRole="button"
             onPress={onNext}
-            style={({ pressed }) => [styles.nextButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.nextButton,
+              { backgroundColor: colors.surface },
+              pressed && styles.pressed,
+            ]}
           >
             <Text style={styles.nextButtonText}>{content.button}</Text>
           </Pressable>
@@ -158,11 +169,9 @@ export function OnboardingScreen({ page, onNext, onBack }: OnboardingScreenProps
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#ef4b88',
   },
   container: {
     flex: 1,
-    backgroundColor: '#ef4b88',
     paddingHorizontal: 18,
     paddingBottom: 10,
   },
@@ -209,7 +218,6 @@ const styles = StyleSheet.create({
     width: '82%',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
@@ -227,7 +235,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ffe5f3',
   },
   benefitText: {
     flex: 1,
@@ -243,7 +250,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   previewCard: {
-    backgroundColor: '#fff',
     borderRadius: 24,
     padding: 20,
     gap: 18,
@@ -308,7 +314,6 @@ const styles = StyleSheet.create({
   alertCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
     borderRadius: 22,
     padding: 16,
     gap: 12,
@@ -317,7 +322,6 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: '#ffe5f3',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -336,13 +340,11 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   alertAmount: {
-    backgroundColor: '#fff0f7',
     borderRadius: 12,
     paddingHorizontal: 9,
     paddingVertical: 6,
   },
   alertAmountText: {
-    color: '#ef4b88',
     fontSize: 12,
     fontWeight: '800',
   },
@@ -363,13 +365,11 @@ const styles = StyleSheet.create({
   },
   activePageDot: {
     width: 22,
-    backgroundColor: '#fff',
   },
   nextButton: {
     width: '100%',
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -8,11 +8,12 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PoppinsText as Text } from '@/components/poppins-text';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { loginLocalAccount, registerLocalAccount } from '@/lib/local-database';
 
 type AuthScreenProps = {
@@ -28,6 +29,7 @@ const socialProviders = [
 ];
 
 export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps) {
+  const { colors } = useAppTheme();
   const isRegister = mode === 'register';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -95,7 +97,10 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top', 'bottom']}
+    >
       <KeyboardAvoidingView
         style={styles.keyboardView}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -105,8 +110,10 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.title}>{isRegister ? 'REGISTER NOW' : 'LOGIN NOW'}</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.title, { color: colors.text }]}>
+            {isRegister ? 'REGISTER NOW' : 'LOGIN NOW'}
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.secondaryText }]}>
             {isRegister
               ? 'Create account and start your tracking'
               : 'Login and start your tracking'}
@@ -120,7 +127,7 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
                 placeholder="Name"
                 placeholderTextColor="#9b9ba0"
                 returnKeyType="next"
-                style={styles.input}
+                style={[styles.input, { backgroundColor: colors.input, color: colors.text }]}
                 value={name}
               />
             )}
@@ -133,10 +140,10 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
               placeholder="Email"
               placeholderTextColor="#9b9ba0"
               returnKeyType="next"
-              style={styles.input}
+              style={[styles.input, { backgroundColor: colors.input, color: colors.text }]}
               value={email}
             />
-            <View style={styles.passwordInput}>
+            <View style={[styles.passwordInput, { backgroundColor: colors.input }]}>
               <TextInput
                 accessibilityLabel="Password"
                 autoCapitalize="none"
@@ -146,7 +153,7 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
                 placeholderTextColor="#9b9ba0"
                 returnKeyType="done"
                 secureTextEntry={!passwordVisible}
-                style={styles.passwordTextInput}
+                style={[styles.passwordTextInput, { color: colors.text }]}
                 value={password}
               />
               <Pressable
@@ -158,18 +165,22 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
                 <Ionicons
                   name={passwordVisible ? 'eye-off-outline' : 'eye-outline'}
                   size={19}
-                  color="#8c8c93"
+                  color={colors.secondaryText}
                 />
               </Pressable>
             </View>
           </View>
 
-          {!!message && <Text style={styles.message}>{message}</Text>}
+          {!!message && <Text style={[styles.message, { color: colors.accent }]}>{message}</Text>}
 
           <Pressable
             accessibilityRole="button"
             onPress={submit}
-            style={({ pressed }) => [styles.submitButton, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.submitButton,
+              { backgroundColor: colors.accent },
+              pressed && styles.pressed,
+            ]}
           >
             <Text style={styles.submitButtonText}>
               {isRegister ? 'Create Account' : 'Log In'}
@@ -177,27 +188,33 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
           </Pressable>
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchText}>
+            <Text style={[styles.switchText, { color: colors.secondaryText }]}>
               {isRegister ? 'Already have an account? ' : "Don't have an account? "}
             </Text>
             <Pressable accessibilityRole="button" onPress={onSwitch}>
-              <Text style={styles.switchLink}>
+              <Text style={[styles.switchLink, { color: colors.accent }]}>
                 {isRegister ? 'Login here' : 'Register here'}
               </Text>
             </Pressable>
           </View>
 
           <View style={styles.socialSection}>
-            <Text style={styles.socialTitle}>Or continue with</Text>
+            <Text style={[styles.socialTitle, { color: colors.secondaryText }]}>
+              Or continue with
+            </Text>
             {socialProviders.map((provider) => (
               <Pressable
                 key={provider.name}
                 accessibilityRole="button"
                 onPress={() => Alert.alert('Not connected', `${provider.name} sign-in is not set up yet.`)}
-                style={({ pressed }) => [styles.socialButton, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.socialButton,
+                  { backgroundColor: colors.surface },
+                  pressed && styles.pressed,
+                ]}
               >
                 <Ionicons name={provider.icon} size={20} color={provider.color} />
-                <Text style={styles.socialButtonText}>
+                <Text style={[styles.socialButtonText, { color: colors.secondaryText }]}>
                   {isRegister ? 'Continue with' : 'Login with'} {provider.name}
                 </Text>
               </Pressable>
@@ -210,18 +227,20 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
           accessibilityViewIsModal
           style={styles.loadingOverlay}
         >
-          <View style={styles.loadingCard}>
-            <View style={styles.loaderIcon}>
+          <View style={[styles.loadingCard, { backgroundColor: colors.surface }]}>
+            <View style={[styles.loaderIcon, { backgroundColor: colors.accentSoft }]}>
               <ActivityIndicator
                 accessibilityLabel={isRegister ? 'Creating account' : 'Logging in'}
-                color="#ef4b88"
+                color={colors.accent}
                 size="large"
               />
             </View>
-            <Text style={styles.loadingTitle}>
+            <Text style={[styles.loadingTitle, { color: colors.text }]}>
               {isRegister ? 'Creating account' : 'Logging you in'}
             </Text>
-            <Text style={styles.loadingSubtitle}>Please wait a moment...</Text>
+            <Text style={[styles.loadingSubtitle, { color: colors.secondaryText }]}>
+              Please wait a moment...
+            </Text>
           </View>
         </View>
       )}
@@ -232,7 +251,6 @@ export function AuthScreen({ mode, onSwitch, onAuthenticated }: AuthScreenProps)
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f3f3f3',
   },
   keyboardView: {
     flex: 1,
@@ -244,13 +262,11 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   title: {
-    color: '#424248',
     fontSize: 20,
     lineHeight: 26,
     fontWeight: '900',
   },
   subtitle: {
-    color: '#77777e',
     fontSize: 15,
     lineHeight: 21,
     marginTop: 7,
@@ -263,9 +279,8 @@ const styles = StyleSheet.create({
   input: {
     height: 50,
     borderRadius: 9,
-    backgroundColor: '#fff',
     paddingHorizontal: 16,
-    color: '#28282e',
+    fontFamily: 'Poppins_400Regular',
     fontSize: 13,
   },
   passwordInput: {
@@ -273,17 +288,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 9,
-    backgroundColor: '#fff',
     paddingHorizontal: 16,
   },
   passwordTextInput: {
     flex: 1,
     height: '100%',
-    color: '#28282e',
+    fontFamily: 'Poppins_400Regular',
     fontSize: 13,
   },
   message: {
-    color: '#d83e75',
     fontSize: 12,
     marginTop: 8,
   },
@@ -291,7 +304,6 @@ const styles = StyleSheet.create({
     height: 50,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ef4b88',
     borderRadius: 9,
     marginTop: 14,
   },
@@ -312,7 +324,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   switchLink: {
-    color: '#f449aa',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -330,13 +341,11 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
     borderRadius: 9,
     paddingHorizontal: 18,
     gap: 14,
   },
   socialButtonText: {
-    color: '#77777e',
     fontSize: 12,
   },
   pressed: {
@@ -356,7 +365,6 @@ const styles = StyleSheet.create({
     width: 220,
     alignItems: 'center',
     borderRadius: 18,
-    backgroundColor: '#fff',
     paddingHorizontal: 20,
     paddingVertical: 24,
   },
@@ -366,16 +374,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 29,
-    backgroundColor: '#fff0f5',
     marginBottom: 14,
   },
   loadingTitle: {
-    color: '#17171c',
     fontSize: 14,
     fontWeight: '800',
   },
   loadingSubtitle: {
-    color: '#77777e',
     fontSize: 11,
     marginTop: 5,
   },

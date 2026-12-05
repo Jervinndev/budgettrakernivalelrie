@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PoppinsText as Text } from '@/components/poppins-text';
+import { useAppTheme } from '@/hooks/use-app-theme';
 import { getCurrentUser } from '@/lib/local-database';
 
 type Destination = '/onboarding/start' | '/(tabs)/dashboard';
 
 export default function IndexScreen() {
+  const { colors } = useAppTheme();
   const [destination, setDestination] = useState<Destination | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [retryCount, setRetryCount] = useState(0);
@@ -39,21 +42,25 @@ export default function IndexScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+    >
       {errorMessage ? (
         <View style={styles.messageContainer}>
-          <Text style={styles.title}>Could not start the app</Text>
-          <Text style={styles.message}>{errorMessage}</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Could not start the app</Text>
+          <Text style={[styles.message, { color: colors.secondaryText }]}>
+            {errorMessage}
+          </Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => setRetryCount((count) => count + 1)}
-            style={styles.retryButton}
+            style={[styles.retryButton, { backgroundColor: colors.accent }]}
           >
             <Text style={styles.retryText}>Try again</Text>
           </Pressable>
         </View>
       ) : (
-        <ActivityIndicator color="#ed4d85" size="large" />
+        <ActivityIndicator color={colors.accent} size="large" />
       )}
     </SafeAreaView>
   );
@@ -64,26 +71,22 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f7f7f4',
     padding: 24,
   },
   messageContainer: {
     alignItems: 'center',
   },
   title: {
-    color: '#17171c',
     fontSize: 17,
     fontWeight: '800',
     textAlign: 'center',
   },
   message: {
-    color: '#77777d',
     fontSize: 12,
     textAlign: 'center',
     marginTop: 8,
   },
   retryButton: {
-    backgroundColor: '#ed4d85',
     borderRadius: 9,
     paddingHorizontal: 20,
     paddingVertical: 11,

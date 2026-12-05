@@ -6,10 +6,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PoppinsText as Text } from '@/components/poppins-text';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import {
   getNotifications,
@@ -20,7 +20,6 @@ import {
 } from '@/lib/local-database';
 
 const notificationColors: Record<string, { icon: keyof typeof Ionicons.glyphMap; color: string }> = {
-  budget: { icon: 'pie-chart-outline', color: '#ed4d85' },
   expense: { icon: 'cart-outline', color: '#ff8059' },
   contribution: { icon: 'wallet-outline', color: '#8177ff' },
 };
@@ -127,6 +126,7 @@ export default function NotificationsScreen() {
           <Text
             style={[
               styles.markText,
+              { color: colors.accent },
               unreadCount === 0 && { color: colors.subtleText },
             ]}
           >
@@ -152,6 +152,9 @@ export default function NotificationsScreen() {
               const isRead = Boolean(notification.readAt);
               const appearance = notificationColors[notification.type] ??
                 notificationColors.expense;
+              const notificationColor = notification.type.startsWith('budget')
+                ? colors.accent
+                : appearance.color;
               return (
                 <Pressable
                   key={notification.id}
@@ -171,13 +174,13 @@ export default function NotificationsScreen() {
                   <View
                     style={[
                       styles.notificationIcon,
-                      { backgroundColor: `${appearance.color}1a` },
+                      { backgroundColor: `${notificationColor}1a` },
                     ]}
                   >
                     <Ionicons
                       name={appearance.icon}
                       size={21}
-                      color={appearance.color}
+                      color={notificationColor}
                     />
                   </View>
                   <View style={styles.notificationContent}>
@@ -200,7 +203,9 @@ export default function NotificationsScreen() {
                       {notification.message}
                     </Text>
                   </View>
-                  {!isRead && <View style={styles.unreadDot} />}
+                  {!isRead && (
+                    <View style={[styles.unreadDot, { backgroundColor: colors.accent }]} />
+                  )}
                 </Pressable>
               );
             })
@@ -241,7 +246,6 @@ const styles = StyleSheet.create({
     paddingLeft: 8,
   },
   markText: {
-    color: '#ed4d85',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -301,7 +305,6 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: '#ed4d85',
   },
   emptyText: {
     fontSize: 12,

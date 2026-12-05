@@ -1,3 +1,10 @@
+import { useAppTheme } from '@/hooks/use-app-theme';
+import {
+  createEntry,
+  getCurrentBudgetPeriod,
+  type BudgetPeriod,
+  type EntryKind,
+} from '@/lib/local-database';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useState } from 'react';
@@ -7,13 +14,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAppTheme } from '@/hooks/use-app-theme';
-import { createEntry, type EntryKind } from '@/lib/local-database';
+import { PoppinsText as Text } from '@/components/poppins-text';
 
 const leftRoutes = [
   { name: 'dashboard', icon: 'home-outline', activeIcon: 'home' },
@@ -30,6 +35,11 @@ const entryTypes: { kind: EntryKind; label: string }[] = [
 ];
 
 const expenseCategories = ['Grocery', 'Food', 'Transportation', 'Bills', 'Other'];
+const budgetPeriods: { value: BudgetPeriod; label: string }[] = [
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'biweekly', label: 'Every 2 weeks' },
+  { value: 'monthly', label: 'Monthly' },
+];
 
 function CustomTabBar({
   state,
@@ -44,7 +54,9 @@ function CustomTabBar({
   const [selectedType, setSelectedType] = useState<EntryKind>('expense');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('');
+  const [expenseName, setExpenseName] = useState('');
   const [contributionName, setContributionName] = useState('');
+  const [budgetPeriod, setBudgetPeriod] = useState<BudgetPeriod>('monthly');
   const [showCategories, setShowCategories] = useState(false);
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -70,17 +82,26 @@ function CustomTabBar({
         <Ionicons
           name={active ? route.activeIcon : route.icon}
           size={23}
-          color={active ? '#ed4d85' : colors.secondaryText}
+          color={active ? colors.accent : colors.secondaryText}
         />
       </Pressable>
     );
   };
 
-  const openAddDrawer = () => {
+  const openAddDrawer = async () => {
     setSelectedType('expense');
+    setExpenseName('');
     setFormError('');
     setShowCategories(false);
-    setIsAddDrawerOpen(true);
+    try {
+      setBudgetPeriod(await getCurrentBudgetPeriod());
+      setIsAddDrawerOpen(true);
+    } catch (error) {
+      Alert.alert(
+        'Unable to load budget period',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    }
   };
 
   const submitEntry = async () => {
@@ -99,10 +120,10 @@ function CustomTabBar({
     }
 
     const label = selectedType === 'budget'
-      ? 'Monthly budget'
+      ? `${budgetPeriods.find(({ value }) => value === budgetPeriod)?.label} budget`
       : selectedType === 'contribution'
         ? contributionName.trim()
-        : category;
+        : expenseName.trim() || category;
 
     setIsSaving(true);
     setFormError('');
@@ -112,10 +133,12 @@ function CustomTabBar({
         amount: parsedAmount,
         label,
         category: selectedType === 'expense' ? category : undefined,
+        budgetPeriod: selectedType === 'budget' ? budgetPeriod : undefined,
       });
       setIsAddDrawerOpen(false);
       setAmount('');
       setCategory('');
+      setExpenseName('');
       setContributionName('');
       Alert.alert('Added', `${entryTypes.find(({ kind }) => kind === selectedType)?.label} saved.`);
     } catch (error) {
@@ -140,7 +163,7 @@ function CustomTabBar({
         pointerEvents="box-none"
         style={[
           styles.tabBarWrapper,
-          { bottom: Math.max(insets.bottom, 12) },
+          { bottom: Math.max(insets.bottom, 8) },
         ]}
       >
         <View style={[styles.tabBar, { backgroundColor: colors.surface }]}>
@@ -159,7 +182,7 @@ function CustomTabBar({
           onPress={openAddDrawer}
           style={({ pressed }) => [
             styles.addButton,
-            { borderColor: colors.background },
+            { borderColor: colors.background, backgroundColor: colors.accent },
             pressed && styles.pressed,
           ]}
         >
@@ -203,7 +226,7 @@ function CustomTabBar({
                   </Text>
                   <Text style={[styles.drawerSubtitle, { color: colors.secondaryText }]}>
                     {selectedType === 'budget'
-                      ? 'Set one monthly budget amount'
+                      ? `Add money to your ${budgetPeriods.find(({ value }) => value === budgetPeriod)?.label.toLowerCase()} budget`
                       : selectedType === 'contribution'
                         ? 'Add a savings contribution'
                         : 'Record a purchase or payment'}
@@ -234,7 +257,7 @@ function CustomTabBar({
                       }}
                       style={[
                         styles.entryTypeButton,
-                        { backgroundColor: selected ? '#ef4b88' : colors.surface },
+                        { backgroundColor: selected ? colors.accent : colors.surface },
                       ]}
                     >
                       <Text
@@ -269,8 +292,44 @@ function CustomTabBar({
                 </>
               )}
 
+              {selectedType === 'budget' && (
+                <>
+                  <Text style={[styles.fieldLabel, { color: colors.text }]}>
+                    Budget period
+                  </Text>
+                  <View style={styles.budgetPeriodRow}>
+                    {budgetPeriods.map((period) => {
+                      const selected = budgetPeriod === period.value;
+                      return (
+                        <Pressable
+                          key={period.value}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          onPress={() => setBudgetPeriod(period.value)}
+                          style={[
+                            styles.budgetPeriodButton,
+                            { backgroundColor: selected ? colors.accent : colors.surface },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.budgetPeriodText,
+                              { color: selected ? '#fff' : colors.text },
+                            ]}
+                          >
+                            {period.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              )}
+
               <Text style={[styles.fieldLabel, { color: colors.text }]}>
-                {selectedType === 'budget' ? 'Monthly budget amount' : 'Amount'}
+                {selectedType === 'budget'
+                  ? `${budgetPeriods.find(({ value }) => value === budgetPeriod)?.label} budget amount`
+                  : 'Amount'}
               </Text>
               <View style={[styles.amountInput, { backgroundColor: colors.input }]}>
                 <Text style={[styles.currencySymbol, { color: colors.secondaryText }]}>
@@ -300,8 +359,13 @@ function CustomTabBar({
                     onPress={() => setShowCategories((visible) => !visible)}
                     style={[styles.categoryField, { backgroundColor: colors.input }]}
                   >
-                    <View style={styles.categoryIcon}>
-                      <Ionicons name="cart-outline" size={20} color="#ed4d85" />
+                    <View
+                      style={[
+                        styles.categoryIcon,
+                        { backgroundColor: colors.accentSoft },
+                      ]}
+                    >
+                      <Ionicons name="cart-outline" size={20} color={colors.accent} />
                     </View>
                     <Text
                       style={[
@@ -332,7 +396,7 @@ function CustomTabBar({
                             styles.categoryChoice,
                             {
                               backgroundColor:
-                                category === item ? '#ffe5f0' : colors.surface,
+                                category === item ? colors.accentSoft : colors.surface,
                             },
                           ]}
                         >
@@ -341,7 +405,7 @@ function CustomTabBar({
                               styles.categoryChoiceText,
                               {
                                 color:
-                                  category === item ? '#d83e75' : colors.text,
+                                  category === item ? colors.accent : colors.text,
                                 fontWeight: category === item ? '700' : '400',
                               },
                             ]}
@@ -354,10 +418,25 @@ function CustomTabBar({
                   )}
 
                   <Text style={[styles.fieldLabel, { color: colors.text }]}>
+                    Item or description (optional)
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Expense item or description"
+                    onChangeText={setExpenseName}
+                    placeholder="e.g. Lunch or bus fare"
+                    placeholderTextColor="#aaa3a7"
+                    style={[
+                      styles.textInput,
+                      { backgroundColor: colors.input, color: colors.text },
+                    ]}
+                    value={expenseName}
+                  />
+
+                  <Text style={[styles.fieldLabel, { color: colors.text }]}>
                     Date & time
                   </Text>
                   <View style={[styles.dateField, { backgroundColor: colors.input }]}>
-                    <Ionicons name="calendar-outline" size={18} color="#ed4d85" />
+                    <Ionicons name="calendar-outline" size={18} color={colors.accent} />
                     <Text style={[styles.dateValue, { color: colors.secondaryText }]}>
                       {currentDate}
                     </Text>
@@ -365,7 +444,11 @@ function CustomTabBar({
                 </>
               )}
 
-              {!!formError && <Text style={styles.formError}>{formError}</Text>}
+              {!!formError && (
+                <Text style={[styles.formError, { color: colors.accent }]}>
+                  {formError}
+                </Text>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ disabled: isSaving, busy: isSaving }}
@@ -373,6 +456,7 @@ function CustomTabBar({
                 onPress={submitEntry}
                 style={({ pressed }) => [
                   styles.submitButton,
+                  { backgroundColor: colors.accent },
                   pressed && !isSaving && styles.pressed,
                   isSaving && styles.disabledButton,
                 ]}
@@ -433,20 +517,20 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    height: 64,
+    height: 54,
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
   tabBar: {
     position: 'absolute',
-    left: 14,
-    right: 14,
-    height: 54,
-    bottom: 4,
-    borderRadius: 28,
+    left: 65,
+    right: 65,
+    height: 70,
+    bottom: 6,
+    borderRadius: 40,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 13,
+    paddingHorizontal: 4,
   },
   tabGroup: {
     flex: 1,
@@ -455,24 +539,23 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
   },
   centerGap: {
-    width: 54,
+    width: 50,
   },
   tabButton: {
     flex: 1,
     maxWidth: 54,
-    height: 42,
+    height: 58,
     alignItems: 'center',
     justifyContent: 'center',
   },
   addButton: {
     position: 'absolute',
-    bottom: 6,
+    bottom: 12,
     left: '50%',
-    marginLeft: -27,
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: '#ed4d85',
+    marginLeft: -25,
+    width: 58,
+    height: 58,
+    borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 4,
@@ -539,12 +622,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 8,
-    backgroundColor: '#fff',
     paddingHorizontal: 8,
   },
   entryTypeText: {
     fontSize: 11,
     fontWeight: '700',
+  },
+  budgetPeriodRow: {
+    flexDirection: 'row',
+    gap: 7,
+  },
+  budgetPeriodButton: {
+    flex: 1,
+    minHeight: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9,
+    paddingHorizontal: 5,
+  },
+  budgetPeriodText: {
+    fontSize: 10,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   fieldLabel: {
     fontSize: 14,
@@ -568,6 +667,7 @@ const styles = StyleSheet.create({
   amountTextInput: {
     flex: 1,
     minHeight: 54,
+    fontFamily: 'Poppins_400Regular',
     fontSize: 16,
   },
   textInput: {
@@ -575,6 +675,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 14,
     color: '#29292f',
+    fontFamily: 'Poppins_400Regular',
     fontSize: 13,
   },
   categoryField: {
@@ -590,7 +691,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 9,
-    backgroundColor: '#ffe5f0',
     marginRight: 9,
   },
   categoryValue: {
@@ -607,7 +707,6 @@ const styles = StyleSheet.create({
     minHeight: 30,
     justifyContent: 'center',
     borderRadius: 16,
-    backgroundColor: '#fff',
     paddingHorizontal: 12,
   },
   categoryChoiceText: {
@@ -625,7 +724,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   formError: {
-    color: '#d83e75',
     fontSize: 11,
     marginTop: 12,
   },
@@ -634,7 +732,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 10,
-    backgroundColor: '#ef4b88',
     marginTop: 22,
   },
   submitButtonText: {

@@ -8,11 +8,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PoppinsText as Text } from '@/components/poppins-text';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { changeLocalPassword } from '@/lib/local-database';
 
@@ -125,7 +125,11 @@ export default function PasswordSecurityScreen() {
               accessibilityState={{ busy: isSaving, disabled: isSaving }}
               disabled={isSaving}
               onPress={() => void savePassword()}
-              style={[styles.submitButton, isSaving && styles.disabled]}
+              style={[
+                styles.submitButton,
+                { backgroundColor: colors.accent },
+                isSaving && styles.disabled,
+              ]}
             >
               <Text style={styles.submitText}>
                 {isSaving ? 'UPDATING...' : 'UPDATE PASSWORD'}
@@ -186,10 +190,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     minHeight: 48,
     paddingHorizontal: 12,
+    fontFamily: 'Poppins_400Regular',
   },
   submitButton: {
     alignItems: 'center',
-    backgroundColor: '#ed4d85',
     borderRadius: 10,
     justifyContent: 'center',
     marginTop: 22,
